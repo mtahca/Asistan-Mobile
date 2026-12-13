@@ -56,6 +56,8 @@ struct ContentView: View {
 
 struct LiveView: View {
     @EnvironmentObject var client: LiveClient
+    @Environment(\.horizontalSizeClass) private var widthClass
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var draft = ""
     @State private var confirmEnd = false
     @State private var ringDismissed = false
@@ -71,15 +73,35 @@ struct LiveView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            StatusBar()
-            Divider()
-            if client.phase == .connected && client.ringing && !client.inSession { ringingCard }
-            transcript
-            if client.phase == .connected {
-                if client.inSession { quickNoteChips }
-                inputBar
+        GeometryReader { bounds in
+            let wide = widthClass == .regular && bounds.size.width >= 680 && !typeSize.isAccessibilitySize
+            let layout = wide ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+            VStack(spacing: 0) {
+                StatusBar()
+                Divider()
+                if client.phase == .connected && client.ringing && !client.inSession { ringingCard }
+                layout {
+                    transcript
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    if client.phase == .connected && client.inSession {
+                        Divider()
+                        VStack(spacing: 0) {
+                            if wide {
+                                noteList
+                            } else if !typing || bounds.size.height > 320 {
+                                quickNoteChips
+                            }
+                            inputBar
+                        }
+                        .frame(width: wide ? min(380, bounds.size.width * 0.42) : nil)
+                    }
+                }
             }
+        }
+        .onChange(of: client.startedAt) { _, _ in
+            draft = ""
+            confirmEnd = false
+            typing = false
         }
         // Gelen aramada ve görüşme başlayınca kısa titreşim
         .sensoryFeedback(.warning, trigger: client.ringing) { _, ringing in ringing }
@@ -186,10 +208,35 @@ struct LiveView: View {
         .padding(.top, 80)
     }
 
+    private var noteList: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Label("Hazır talimatlar", systemImage: "text.bubble")
+                    .font(.headline)
+                ForEach(client.quickNotes.indices, id: \.self) { index in
+                    let note = client.quickNotes[index]
+                    Button {
+                        draft = note
+                        typing = true
+                    } label: {
+                        Text(note)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+            .padding(14)
+        }
+        .background(Color(.secondarySystemBackground))
+    }
+
     private var quickNoteChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(client.quickNotes, id: \.self) { note in
+                ForEach(client.quickNotes.indices, id: \.self) { index in
+                    let note = client.quickNotes[index]
                     Button {
                         draft = note
                         typing = true
@@ -210,9 +257,17 @@ struct LiveView: View {
         .background(.bar)
     }
 
+    private var noteLength: Int {
+        draft.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.count
+    }
+
     private var inputBar: some View {
         VStack(spacing: 0) {
             Divider()
+            if noteLength > 1000 {
+                Text("Talimat çok uzun (\(noteLength)/1000). Göndermek için kısaltın.")
+                    .font(.caption).foregroundStyle(.red).padding(.horizontal)
+            }
             HStack(spacing: 8) {
                 Button(role: .destructive) { confirmEnd = true } label: {
                     Image(systemName: "phone.down.fill")
@@ -223,7 +278,7 @@ struct LiveView: View {
                 .disabled(!client.inSession)
                 .accessibilityLabel("Görüşmeyi sonlandır")
 
-                TextField(client.inSession ? "Asistana talimat yaz" : "Görüşme yokken talimat gönderilemez", text: $draft, axis: .vertical)
+                TextField("Talimat yaz", text: $draft, axis: .vertical)
                     .lineLimit(1...4)
                     .textFieldStyle(.roundedBorder)
                     .focused($typing)
@@ -234,7 +289,7 @@ struct LiveView: View {
                 Button(action: send) {
                     Image(systemName: "arrow.up.circle.fill").font(.title)
                 }
-                .disabled(!client.inSession || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(!client.inSession || !(1...1000).contains(noteLength))
                 .accessibilityLabel("Gönder")
             }
             .padding(.horizontal, 12)
@@ -244,6 +299,7 @@ struct LiveView: View {
     }
 
     private func send() {
+        guard client.phase == .connected, client.inSession, (1...1000).contains(noteLength) else { return }
         client.sendNote(draft)
         draft = ""
     }
@@ -385,44 +441,50 @@ struct RingingView: View {
     @Binding var dismissed: Bool
 
     var body: some View {
-        VStack(spacing: 24) {
-            Spacer()
-            Image(systemName: client.source == "whatsapp" ? "message.circle.fill" : "phone.circle.fill")
-                .font(.system(size: 72))
-                .foregroundStyle(.green)
-                .accessibilityLabel(client.source == "whatsapp" ? "WhatsApp araması" : "Telefon araması")
-            VStack(spacing: 6) {
-                Text("Gelen arama").font(.headline).foregroundStyle(.secondary)
-                Text(client.ringer.isEmpty ? "Bilinmeyen arayan" : client.ringer)
-                    .font(.largeTitle.bold())
-                    .multilineTextAlignment(.center)
-                    .lineLimit(3)
-                    .minimumScaleFactor(0.6)
-                if !client.macName.isEmpty {
-                    Text(client.macName).font(.subheadline).foregroundStyle(.secondary)
+        GeometryReader { bounds in
+            ScrollView {
+                VStack(spacing: 24) {
+                    Spacer()
+                    Image(systemName: client.source == "whatsapp" ? "message.circle.fill" : "phone.circle.fill")
+                        .font(.system(size: 72))
+                        .foregroundStyle(.green)
+                        .accessibilityLabel(client.source == "whatsapp" ? "WhatsApp araması" : "Telefon araması")
+                    VStack(spacing: 6) {
+                        Text("Gelen arama").font(.headline).foregroundStyle(.secondary)
+                        Text(client.ringer.isEmpty ? "Bilinmeyen arayan" : client.ringer)
+                            .font(.largeTitle.bold())
+                            .multilineTextAlignment(.center)
+                            .lineLimit(3)
+                            .minimumScaleFactor(0.6)
+                        if !client.macName.isEmpty {
+                            Text(client.macName).font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.horizontal, 24)
+                    Spacer()
+                    if client.paused {
+                        Text("Mac'te arama karşılama duraklatılmış. Ayarlar'dan sürdürebilirsiniz.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center).padding(.horizontal, 32)
+                    }
+                    Button {
+                        client.answerCall()
+                    } label: {
+                        Label("Asistanla cevapla", systemImage: "phone.fill")
+                            .font(.title3.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 56)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.green)
+                    .disabled(client.paused)
+                    .padding(.horizontal, 24)
+                    Button("Kapat") { dismissed = true }
+                        .font(.body.weight(.medium))
+                        .padding(.bottom, 32)
                 }
+                .frame(maxWidth: 520, minHeight: bounds.size.height)
+                .frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, 24)
-            Spacer()
-            if client.paused {
-                Text("Mac'te arama karşılama duraklatılmış. Ayarlar'dan sürdürebilirsiniz.")
-                    .font(.footnote).foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center).padding(.horizontal, 32)
-            }
-            Button {
-                client.answerCall()
-            } label: {
-                Label("Asistanla cevapla", systemImage: "phone.fill")
-                    .font(.title3.weight(.semibold))
-                    .frame(maxWidth: .infinity, minHeight: 56)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(.green)
-            .disabled(client.paused)
-            .padding(.horizontal, 24)
-            Button("Kapat") { dismissed = true }
-                .font(.body.weight(.medium))
-                .padding(.bottom, 32)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(.systemBackground))

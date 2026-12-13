@@ -98,6 +98,22 @@ final class LiveClient: ObservableObject {
     // MARK: Yaşam döngüsü
 
     func activate() {
+        #if DEBUG && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-SampleCall") {
+            guard !inSession else { return }
+            phase = .connected
+            inSession = true
+            caller = "Deniz Yılmaz"
+            startedAt = Date().addingTimeInterval(-45)
+            source = "phone"
+            lines = [
+                LiveLine(id: 1, kind: .caller, speaker: caller, text: "Merhaba, yarınki toplantının saatini değiştirebilir miyiz?", date: Date()),
+                LiveLine(id: 2, kind: .assistant, speaker: "Asistan", text: "Elbette, hangi saat sizin için uygun olur?", date: Date()),
+                LiveLine(id: 3, kind: .caller, speaker: caller, text: "Saat üç uygun. Teyit için beni bu numaradan arayabilir.", date: Date())
+            ]
+            return
+        }
+        #endif
         active = true
         guard hasCode else { phase = .needsCode; return }
         startBrowsing()
@@ -118,7 +134,8 @@ final class LiveClient: ObservableObject {
         key = link.key
         Keychain.save("pairingKey", PairingLink.encode(link.key))
         linkHosts = link.hosts; UserDefaults.standard.set(link.hosts, forKey: "linkHosts")
-        if !link.mac.isEmpty { preferredMac = link.mac }
+        clearMacState()
+        preferredMac = link.mac
         manualHost = ""
         reconnect()
         return true
@@ -129,8 +146,18 @@ final class LiveClient: ObservableObject {
         Keychain.delete("pairingKey")
         linkHosts = []; UserDefaults.standard.removeObject(forKey: "linkHosts")
         deactivate()
-        lines = []; history = []; latestSummary = nil
+        clearMacState()
+        preferredMac = ""
+        manualHost = ""
         phase = .needsCode
+    }
+
+    private func clearMacState() {
+        lines = []; history = []; latestSummary = nil
+        inSession = false; humanCall = false; ringing = false; paused = false
+        caller = ""; ringer = ""; source = ""; startedAt = nil
+        macName = ""; macVersion = ""; status = ""
+        capabilities = []; quickNotes = Self.defaultQuickNotes
     }
 
     func reconnect() {

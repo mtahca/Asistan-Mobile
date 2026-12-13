@@ -5,6 +5,21 @@ Asistan bir aramayı cevapladığında konuşma (arayan, asistan, sözü kesilen
 iPhone'dan **gelen aramayı asistanla cevaplayabilir**, asistana **talimat yazabilir**, görüşmeyi **sonlandırabilir** ve Mac'te **arama karşılamayı duraklatabilirsiniz**. Bunlar Mac penceresindeki düğmelerle aynı işi yapar.
 "Devral" bilerek eklenmedi, çünkü Mac'in mikrofonunu hatta aktarır ve Mac başında olmayı gerektirir.
 
+## 0.5.0 (7) geliştirme sürümü — iPhone Duo
+
+- Görüşme sırasında geniş pencerede metin solda, hazır talimatlar ve yazı alanı sağda görünür. Dar pencerede ve erişilebilirlik yazı boyutlarında talimatlar metnin altına geçer. Beklerken kapatma ve gönderme düğmeleri gizlenir.
+- Mac'in 1000 Unicode skaler değerini aşan talimatları reddetmesi nedeniyle uygulama uzun metni göndermeden önce uyarır. Görüşme değişince yazılmakta olan talimat temizlenir.
+- Eşleştirmeyi kaldırınca veya yeni bir QR kodu okutunca önceki Mac'in görüşme bilgileri ve hazır talimatları temizlenir.
+
+### Simülatörde deneme
+
+Xcode'da AsistanCanli şemasını ve iPhone Duo'yu seçin. İç ekranı tam kullanmak için iOS 27.1 veya daha yeni SDK ile derleyin. Minimum iOS sürümü 17.0.
+
+1. Debug şemasının Run → Arguments bölümüne `-SampleCall` ekleyin. Bu seçenek yalnızca simülatörde çalışır. Örnek görüşmede Mac'e komut gönderilmez.
+2. Hazır talimat seçip düzenleyin. Cihazı açıp kapatın, Split View genişliğini değiştirin. Metin ve taslak korunmalı, talimatlar kullanılabilir kalmalı.
+3. Büyük erişilebilirlik yazı boyutunda tek sütunu kontrol edin. 1001 harf yapıştırınca uyarı görünmeli ve gönderme kapanmalı. Bir harf silince gönderme yeniden açılmalı.
+4. Gerçek eşleştirme ve arama denemeleri için başlangıç argümanını kaldırın. TestFlight öncesinde iPhone, saat ve bileşen hedeflerinde aynı geliştirme ekibini seçin ve App Store Connect'teki son derleme numarasını kontrol edin.
+
 ## Sürüm 0.4: Apple Watch (Asistan Saat)
 - **Saat uygulaması:** Arama çalıyorsa büyük yeşil **Cevapla**, görüşme sürüyorsa kırmızı **Bitir** düğmesi; altında arayan, süre ve son konuşmalar anlık görünür. Yalnızca o anki görüşme gösterilir.
 - **Kadran bileşeni:** Döviz gibi küçük bir bileşen yerine "Asistan" eklenir. Boşta gri, arama gelince yeşil, görüşmede kırmızıdır; dokununca saat uygulaması açılır (watchOS'ta bileşene dokunmak doğrudan işlem yapamaz).

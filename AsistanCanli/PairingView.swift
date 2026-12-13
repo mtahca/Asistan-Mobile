@@ -50,6 +50,8 @@ struct PairingView: View {
                     .multilineTextAlignment(.center)
             }
             .padding(24)
+            .frame(maxWidth: 560)
+            .frame(maxWidth: .infinity)
         }
         .sheet(isPresented: $scanning) { ScanSheet(isPresented: $scanning) }
     }
